@@ -1,0 +1,140 @@
+# Muse Bot — Long-Form ONLY (separate repo)
+#
+# Long-form YouTube videos (10 min) for the SAME 3 channels — Loss
+# Leader, Group Chat TV, It Happened To Me. This repo is SEPARATE
+# from muse-bot (Shorts) so the Shorts bot stays clean and simple.
+# Each run makes ONE 10-min long-form video, then uploads it as a
+# downloadable artifact. Scheduled runs pick the channel from the
+# UTC hour (hour map in run_github.py: LONG_FORM_HOURS).
+#
+# SCHEDULE (US audience — Eastern Time), 3 runs/day, 1 per channel:
+#   15:00 UTC -> Loss Leader long-form      (10:00 ET / 20:30 IST)
+#   17:00 UTC -> Chat Stories long-form     (12:00 ET / 22:30 IST)
+#   19:00 UTC -> Relationship long-form     (14:00 ET / 00:30 IST next day)
+# Cap: 10 min (600s) per long-form — 12-15 min only after the first
+# 10-min test proves the runtime fits 90 min.
+# Posting times (ET): Loss Leader 19:00, Chat Stories 21:00,
+# It Happened To Me 20:00 (evening long-form slots).
+#
+# COST: free. Public repo = unlimited Actions minutes.
+# LIMIT: GitHub free runners are CPU-only (2 cores, 7 GB RAM, NO GPU).
+#
+# KEYS: GROQ_API_KEY and HF_TOKEN must be added as repo Secrets
+# (Settings -> Secrets and variables -> Actions). Same keys as the
+# Shorts bot (muse-bot repo). Keys are never written to any file.
+#
+
+name: Muse Bot — Long-Form
+
+on:
+  schedule:
+    # 3 long-form runs/day (1 per channel), spaced 2h apart.
+    - cron: "0 15,17,19 * * *"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Channel"
+        type: choice
+        required: false
+        default: loss-leader
+        options:
+          - loss-leader
+          - chat-stories
+          - relationship-stories
+      topic:
+        description: "Topic (leave empty = bot picks one itself)"
+        type: string
+        required: false
+        default: ""
+      duration:
+        description: "Duration in seconds (long-form: 600)"
+        type: string
+        required: false
+        default: "600"
+
+# Never run two bot runs at once (a second run waits in queue).
+concurrency:
+  group: muse-bot-longform
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  make-longform:
+    name: Make one long-form video
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_IMAGE_ENABLED: "1"
+      CHANNEL: ${{ inputs.channel || 'loss-leader' }}
+      TOPIC: ${{ inputs.topic || '' }}
+      DURATION_S: ${{ inputs.duration || '600' }}
+      # LONG_FORM is always "1" in this repo.
+      LONG_FORM: "1"
+      # WATERMARK: "" = blended own channel name (default — small,
+      # low-opacity, bottom-right corner). "none" = no watermark.
+      WATERMARK: ""
+
+    steps:
+      - name: Check out bot code
+        uses: actions/checkout@v4
+
+      - name: Restore used-topics list (no repeated topics)
+        uses: actions/cache@v4
+        with:
+          path: used_topics.json
+          key: used-topics-${{ github.run_number }}
+          restore-keys: |
+            used-topics-
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-github.txt
+
+      - name: Install system packages (ffmpeg, espeak, fonts)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+
+      - name: Install core Python packages
+        run: pip install -q -r requirements-github.txt
+
+      # Kokoro is the good voiceover. Installed separately so a Kokoro
+      # failure never blocks the core packages — if it fails, the bot
+      # falls back to gTTS and the run still finishes.
+      - name: Install Kokoro voice (separate, non-fatal)
+        run: timeout 600 pip install -q kokoro || echo "Kokoro install failed — bot will use gTTS fallback."
+
+      - name: Install Playwright Chromium (Perchance needs it)
+        run: |
+          python -m playwright install chromium
+          python -m playwright install-deps chromium
+
+      - name: Install Anton font (captions + thumbnails)
+        run: |
+          mkdir -p ~/.fonts
+          curl -sL -o ~/.fonts/Anton-Regular.ttf https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf
+          fc-cache -f >/dev/null 2>&1 || true
+          ffmpeg -version | head -n 1
+
+      - name: Run the bot
+        run: python3 run_github.py
+
+      - name: List output files
+        if: always()
+        run: ls -la output/ 2>/dev/null || echo "No output/ directory — the run failed before rendering."
+
+      - name: Upload video + thumbnail + upload pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: longform-output-${{ github.run_number }}
+          path: output/
+          retention-days: 30
