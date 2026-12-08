@@ -1,0 +1,18 @@
+# Core bot dependencies for the GitHub Actions runner.
+# Same list as the Colab SETUP cell (minus nest_asyncio, which is
+# Colab-only, and minus faster-whisper, which was removed from SETUP).
+# Kokoro is installed in a SEPARATE workflow step (not here) so a
+# Kokoro install failure never blocks the core packages.
+# transformers is for the CLIP image-relevance check (part 2) — if it
+# cannot load, the check is skipped gracefully, so this is not fatal.
+# playwright is for the Perchance browser (user-key retrieval).
+# NOTE: no `perchance` package any more — the bot drives Playwright
+# directly (modern UA + challenge wait + retries). No stock-photo
+# packages: images are 3D AI illustrations only.
+edge-tts
+pillow
+requests
+numpy
+gtts
+playwright
+transformers
