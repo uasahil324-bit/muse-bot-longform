@@ -7,10 +7,12 @@
 # downloadable artifact. Scheduled runs pick the channel from the
 # UTC hour (hour map in run_github.py: LONG_FORM_HOURS).
 #
-# SCHEDULE (US audience — Eastern Time), 3 runs/day, 1 per channel:
+# SCHEDULE (US audience — Eastern Time), 4 runs/day, 1 per channel:
 #   15:00 UTC -> Loss Leader long-form      (10:00 ET / 20:30 IST)
 #   17:00 UTC -> Chat Stories long-form     (12:00 ET / 22:30 IST)
 #   19:00 UTC -> Relationship long-form     (14:00 ET / 00:30 IST next day)
+#   21:00 UTC -> Forgotten Version long-form (16:00 ET / 02:30 IST next day)
+#   21:00 UTC -> Forgotten Version long-form (16:00 ET / 02:30 IST next day)
 # Cap: 10 min (600s) per long-form — 12-15 min only after the first
 # 10-min test proves the runtime fits 90 min.
 # Posting times (ET): Loss Leader 19:00, Chat Stories 21:00,
@@ -29,7 +31,7 @@ name: Muse Bot — Long-Form
 on:
   schedule:
     # 3 long-form runs/day (1 per channel), spaced 2h apart.
-    - cron: "0 15,17,19 * * *"
+    - cron: "0 15,17,19,21 * * *"
   workflow_dispatch:
     inputs:
       channel:
@@ -41,6 +43,7 @@ on:
           - loss-leader
           - chat-stories
           - relationship-stories
+          - the-forgotten-version
       topic:
         description: "Topic (leave empty = bot picks one itself)"
         type: string
